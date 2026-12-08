@@ -39,7 +39,23 @@ const STORAGE_KEYS = {
   DIRECTIONS_PENDING: 'po_directions_pending',
   SESSION_ID: 'po_session_id',
   CHAT_MESSAGES: 'po_chat_messages',
+  CACHED_ORDERS: 'po_cached_orders',
+  CACHED_PROPOSALS: 'po_cached_proposals',
+  CACHED_RUNS: 'po_cached_runs',
 };
+
+function mergeById(serverList = [], localList = []) {
+  const map = new Map();
+  for (const item of localList) {
+    if (item?.id) map.set(item.id, item);
+  }
+  for (const item of serverList) {
+    if (item?.id) map.set(item.id, item);
+  }
+  return Array.from(map.values()).sort((a, b) =>
+    String(b.created_at || '').localeCompare(String(a.created_at || ''))
+  );
+}
 
 const WELCOME_MSG = {
   id: 'welcome',
@@ -88,9 +104,21 @@ export default function App() {
         fetchProposals(url).catch(() => []),
         fetchRuns(url),
       ]);
-      setOrders(ordList);
-      setProposals(propList);
-      setRuns(runList);
+      setOrders((prev) => {
+        const merged = mergeById(ordList, prev);
+        AsyncStorage.setItem(STORAGE_KEYS.CACHED_ORDERS, JSON.stringify(merged)).catch(() => {});
+        return merged;
+      });
+      setProposals((prev) => {
+        const merged = mergeById(propList, prev);
+        AsyncStorage.setItem(STORAGE_KEYS.CACHED_PROPOSALS, JSON.stringify(merged)).catch(() => {});
+        return merged;
+      });
+      setRuns((prev) => {
+        const merged = mergeById(runList, prev);
+        AsyncStorage.setItem(STORAGE_KEYS.CACHED_RUNS, JSON.stringify(merged)).catch(() => {});
+        return merged;
+      });
     } catch {
       setBackendStatus('offline');
     } finally {
@@ -126,13 +154,26 @@ export default function App() {
   useEffect(() => {
     (async () => {
       try {
-        const [savedUrl, savedProp, savedKey, savedDir, savedSid, savedMsgs] = await Promise.all([
+        const [
+          savedUrl,
+          savedProp,
+          savedKey,
+          savedDir,
+          savedSid,
+          savedMsgs,
+          savedOrders,
+          savedProposals,
+          savedRuns,
+        ] = await Promise.all([
           AsyncStorage.getItem(STORAGE_KEYS.BACKEND_URL),
           AsyncStorage.getItem(STORAGE_KEYS.PENDING_PROPOSAL),
           AsyncStorage.getItem(STORAGE_KEYS.IDEMPOTENCY_KEY),
           AsyncStorage.getItem(STORAGE_KEYS.DIRECTIONS_PENDING),
           AsyncStorage.getItem(STORAGE_KEYS.SESSION_ID),
           AsyncStorage.getItem(STORAGE_KEYS.CHAT_MESSAGES),
+          AsyncStorage.getItem(STORAGE_KEYS.CACHED_ORDERS),
+          AsyncStorage.getItem(STORAGE_KEYS.CACHED_PROPOSALS),
+          AsyncStorage.getItem(STORAGE_KEYS.CACHED_RUNS),
         ]);
         const activeUrl = savedUrl || DEFAULT_BACKEND_URL;
         setBackendUrl(activeUrl);
@@ -151,6 +192,15 @@ export default function App() {
           if (Array.isArray(parsed) && parsed.length > 0) {
             setMessages(parsed);
           }
+        }
+        if (savedOrders) {
+          setOrders(JSON.parse(savedOrders));
+        }
+        if (savedProposals) {
+          setProposals(JSON.parse(savedProposals));
+        }
+        if (savedRuns) {
+          setRuns(JSON.parse(savedRuns));
         }
         if (savedSid) {
           setSessionId(savedSid);
@@ -300,6 +350,11 @@ export default function App() {
         const shouldOpenMaps = directionsPending;
         setProposal(null);
         setDirectionsPending(false);
+        setOrders((prev) => {
+          const merged = mergeById([savedOrder], prev);
+          AsyncStorage.setItem(STORAGE_KEYS.CACHED_ORDERS, JSON.stringify(merged)).catch(() => {});
+          return merged;
+        });
         await persistPendingProposal(null, undefined, false);
         await refreshBackendData(backendUrl);
 
