@@ -58,6 +58,8 @@ export const AssistantScreen = ({
   const [transcribing, setTranscribing] = useState(false);
   const scrollRef = useRef(null);
   const recordStartRef = useRef(0);
+  const isRecordingRef = useRef(false);
+  const startingRef = useRef(false);
 
   const audioRecorder = useAudioRecorder(RecordingPresets.HIGH_QUALITY);
   const recorderState = useAudioRecorderState(audioRecorder);
@@ -66,40 +68,20 @@ export const AssistantScreen = ({
     scrollRef.current?.scrollToEnd({ animated: true });
   }, [messages, proposal, statusBanner]);
 
-  const handlePressIn = async () => {
-    setVoiceNotice(null);
-    try {
-      const perm = await AudioModule.requestRecordingPermissionsAsync();
-      if (!perm.granted) {
-        setMicDenied(true);
-        setVoiceNotice('Microphone permission denied. You can still type your request below.');
-        return;
-      }
-      setMicDenied(false);
-      await setAudioModeAsync({
-        allowsRecording: true,
-        playsInSilentMode: true,
-      });
-      await audioRecorder.prepareToRecordAsync();
-      recordStartRef.current = Date.now();
-      audioRecorder.record();
-    } catch {
-      setVoiceNotice('Could not start recording on this device. Please use text input.');
-    }
-  };
-
-  const handlePressOut = async () => {
-    if (!recorderState.isRecording) return;
+  const stopAndTranscribe = async () => {
+    if (!isRecordingRef.current) return;
+    isRecordingRef.current = false;
     const elapsedMs = Date.now() - recordStartRef.current;
     try {
       await audioRecorder.stop();
       await setAudioModeAsync({ allowsRecording: false });
-    } catch {
-      setVoiceNotice('Recording stopped unexpectedly. Please try again.');
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : 'unknown error';
+      setVoiceNotice(`Recording stop failed (${msg}). Please try again.`);
       return;
     }
 
-    if (elapsedMs < 500) {
+    if (elapsedMs < 450) {
       setVoiceNotice('Recording was too short. Hold the mic button while speaking, or type below.');
       return;
     }
@@ -124,6 +106,56 @@ export const AssistantScreen = ({
       setVoiceNotice(msg);
     } finally {
       setTranscribing(false);
+    }
+  };
+
+  const handlePressIn = async () => {
+    if (startingRef.current || isRecordingRef.current) return;
+    startingRef.current = true;
+    setVoiceNotice(null);
+    try {
+      const currentPerm = await AudioModule.getRecordingPermissionsAsync();
+      if (!currentPerm.granted) {
+        const perm = await AudioModule.requestRecordingPermissionsAsync();
+        if (!perm.granted) {
+          setMicDenied(true);
+          setVoiceNotice('Microphone permission denied. You can still type your request below.');
+        } else {
+          setMicDenied(false);
+          setVoiceNotice('Microphone enabled! Hold the mic button again to speak.');
+        }
+        return;
+      }
+      setMicDenied(false);
+      await setAudioModeAsync({
+        allowsRecording: true,
+        playsInSilentMode: true,
+      });
+      await audioRecorder.prepareToRecordAsync();
+      recordStartRef.current = Date.now();
+      isRecordingRef.current = true;
+      audioRecorder.record();
+    } catch (err) {
+      isRecordingRef.current = false;
+      const msg = err instanceof Error ? err.message : 'unknown error';
+      setVoiceNotice(`Could not start recording (${msg}). Please use text input.`);
+    } finally {
+      startingRef.current = false;
+    }
+  };
+
+  const handlePressOut = async () => {
+    if (startingRef.current) {
+      // Wait briefly if prepareToRecordAsync is still finishing
+      setTimeout(() => {
+        if (isRecordingRef.current) {
+          stopAndTranscribe();
+        }
+      }, 250);
+      return;
+    }
+    if (isRecordingRef.current) {
+      await stopAndTranscribe();
     }
   };
 
