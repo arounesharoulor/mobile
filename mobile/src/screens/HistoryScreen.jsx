@@ -9,11 +9,14 @@ import {
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 
-function formatTime(iso) {
+function formatDateTime(iso) {
   if (!iso) return '';
   const d = new Date(iso);
   if (Number.isNaN(d.getTime())) return iso;
-  return d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+  return `${d.toLocaleDateString([], { month: 'short', day: 'numeric' })} · ${d.toLocaleTimeString([], {
+    hour: '2-digit',
+    minute: '2-digit',
+  })}`;
 }
 
 function formatInputChips(inputObj) {
@@ -23,8 +26,17 @@ function formatInputChips(inputObj) {
     .map(([k, v]) => `${k}: ${String(v)}`);
 }
 
+const PROPOSAL_STATUS_STYLE = {
+  confirmed: { bg: '#dcfce7', text: '#166534', label: 'CONFIRMED' },
+  pending: { bg: '#fef3c7', text: '#92400e', label: 'PENDING' },
+  cancelled: { bg: '#fee2e2', text: '#991b1b', label: 'CANCELLED' },
+  stale: { bg: '#ffedd5', text: '#9a3412', label: 'STALE' },
+  superseded: { bg: '#e2e8f0', text: '#475569', label: 'REPLACED' },
+};
+
 export const HistoryScreen = ({
   orders,
+  proposals = [],
   runs,
   loading,
   onRefresh,
@@ -48,6 +60,17 @@ export const HistoryScreen = ({
             </Text>
           </TouchableOpacity>
           <TouchableOpacity
+            style={[styles.segBtn, section === 'proposals' && styles.segBtnActive]}
+            onPress={() => setSection('proposals')}
+          >
+            <Text
+              style={[styles.segText, section === 'proposals' && styles.segTextActive]}
+              numberOfLines={1}
+            >
+              Proposals ({proposals.length})
+            </Text>
+          </TouchableOpacity>
+          <TouchableOpacity
             style={[styles.segBtn, section === 'activity' && styles.segBtnActive]}
             onPress={() => setSection('activity')}
           >
@@ -62,9 +85,9 @@ export const HistoryScreen = ({
 
         <TouchableOpacity style={styles.refreshBtn} onPress={onRefresh} disabled={loading}>
           {loading ? (
-            <ActivityIndicator size="small" color="#0f766e" />
+            <ActivityIndicator size="small" color="#0d9488" />
           ) : (
-            <Ionicons name="refresh" size={18} color="#0f766e" />
+            <Ionicons name="refresh" size={18} color="#0d9488" />
           )}
         </TouchableOpacity>
       </View>
@@ -73,36 +96,52 @@ export const HistoryScreen = ({
         {section === 'orders' ? (
           orders.length === 0 ? (
             <View style={styles.emptyBox}>
-              <Text style={styles.emptyTitle}>No Saved Orders</Text>
+              <View style={styles.emptyIconWrap}>
+                <Ionicons name="receipt-outline" size={30} color="#0d9488" />
+              </View>
+              <Text style={styles.emptyTitle}>No Saved Orders Yet</Text>
               <Text style={styles.emptyText}>
-                Confirmed sandbox orders persist in the backend database and appear here even after closing and reopening the app.
+                Confirmed sandbox orders persist in the database and appear here even after closing and reopening the app.
               </Text>
             </View>
           ) : (
             orders.map((order) => (
-              <View key={order.id} style={styles.orderCard}>
+              <View key={order.id} style={styles.card}>
                 <View style={styles.orderHeader}>
-                  <Text style={styles.orderItem} numberOfLines={2}>
-                    {order.item_name}
-                  </Text>
-                  <Text style={styles.orderPrice}>₹{order.total_inr}</Text>
+                  <View style={styles.orderTitleCol}>
+                    <Text style={styles.orderItem} numberOfLines={2}>
+                      {order.item_name}
+                    </Text>
+                    <View style={styles.restRow}>
+                      <Ionicons name="storefront-outline" size={13} color="#64748b" />
+                      <Text style={styles.orderRestaurant} numberOfLines={1}>
+                        {order.restaurant_name}
+                      </Text>
+                    </View>
+                  </View>
+                  <View style={styles.priceBadge}>
+                    <Text style={styles.orderPrice}>₹{order.total_inr}</Text>
+                  </View>
                 </View>
-                <Text style={styles.orderRestaurant} numberOfLines={2}>
-                  {order.restaurant_name}
-                </Text>
+
                 <View style={styles.badgeRow}>
                   <View style={styles.statusPill}>
-                    <Text style={styles.statusText}>{order.status}</Text>
+                    <Ionicons name="checkmark-circle" size={12} color="#166534" />
+                    <Text style={styles.statusText}>CONFIRMED SANDBOX</Text>
                   </View>
-                  <Text style={styles.qtyText}>
-                    Qty: {order.quantity} · {order.fulfilment}
-                  </Text>
+                  <Text style={styles.qtyText}>Qty {order.quantity} · Pickup</Text>
                 </View>
-                <Text style={styles.metaLine}>Order ID: {order.id}</Text>
-                <Text style={styles.metaLine}>Saved: {formatTime(order.created_at)}</Text>
+
+                <View style={styles.metaStrip}>
+                  <Text style={styles.metaLine} numberOfLines={1}>
+                    {order.id}
+                  </Text>
+                  <Text style={styles.metaTime}>{formatDateTime(order.created_at)}</Text>
+                </View>
 
                 <TouchableOpacity
                   style={styles.dirBtn}
+                  activeOpacity={0.85}
                   onPress={() =>
                     onOpenDirections({
                       order_id: order.id,
@@ -113,24 +152,69 @@ export const HistoryScreen = ({
                     })
                   }
                 >
-                  <Ionicons name="navigate-outline" size={16} color="#ffffff" />
+                  <Ionicons name="navigate" size={16} color="#ffffff" />
                   <Text style={styles.dirBtnText}>Open Directions</Text>
                 </TouchableOpacity>
               </View>
             ))
           )
+        ) : section === 'proposals' ? (
+          proposals.length === 0 ? (
+            <View style={styles.emptyBox}>
+              <View style={styles.emptyIconWrap}>
+                <Ionicons name="layers-outline" size={30} color="#0d9488" />
+              </View>
+              <Text style={styles.emptyTitle}>No Proposals Yet</Text>
+              <Text style={styles.emptyText}>
+                Every meal proposal—confirmed, cancelled, stale, or replaced—will be recorded here.
+              </Text>
+            </View>
+          ) : (
+            proposals.map((prop) => {
+              const st = PROPOSAL_STATUS_STYLE[prop.status] || PROPOSAL_STATUS_STYLE.pending;
+              return (
+                <View key={prop.id} style={styles.card}>
+                  <View style={styles.orderHeader}>
+                    <View style={styles.orderTitleCol}>
+                      <Text style={styles.orderItem} numberOfLines={2}>
+                        {prop.item_name}
+                      </Text>
+                      <Text style={styles.orderRestaurant} numberOfLines={1}>
+                        {prop.restaurant_name}
+                      </Text>
+                    </View>
+                    <View style={[styles.propBadge, { backgroundColor: st.bg }]}>
+                      <Text style={[styles.propBadgeText, { color: st.text }]}>
+                        {st.label}
+                      </Text>
+                    </View>
+                  </View>
+
+                  <View style={styles.metaStrip}>
+                    <Text style={styles.metaLine}>
+                      ₹{prop.quoted_price} · {prop.vegetarian ? 'Veg' : 'Non-Veg'} · {prop.id}
+                    </Text>
+                    <Text style={styles.metaTime}>{formatDateTime(prop.created_at)}</Text>
+                  </View>
+                </View>
+              );
+            })
+          )
         ) : runs.length === 0 ? (
           <View style={styles.emptyBox}>
+            <View style={styles.emptyIconWrap}>
+              <Ionicons name="pulse-outline" size={30} color="#0d9488" />
+            </View>
             <Text style={styles.emptyTitle}>No Activity Traces Yet</Text>
             <Text style={styles.emptyText}>
-              Run IDs, selected tools, validated inputs, and outcomes will appear here.
+              Every assistant turn, tool selection, validated input, and outcome will appear here.
             </Text>
           </View>
         ) : (
           runs.map((run) => {
             const isOk = run.status === 'completed';
             return (
-              <View key={run.id} style={styles.runCard}>
+              <View key={run.id} style={styles.card}>
                 <View style={styles.runHeader}>
                   <View
                     style={[
@@ -148,14 +232,14 @@ export const HistoryScreen = ({
                     </Text>
                   </View>
                   <Text style={styles.runLatency}>
-                    {run.latency_ms}ms · {formatTime(run.created_at)}
+                    {run.latency_ms}ms · {formatDateTime(run.created_at)}
                   </Text>
                 </View>
 
-                <Text style={styles.runPromptLabel}>User Request</Text>
+                <Text style={styles.runPromptLabel}>USER REQUEST</Text>
                 <Text style={styles.runUserText}>"{run.user_text}"</Text>
 
-                <Text style={styles.runPromptLabel}>Outcome</Text>
+                <Text style={styles.runPromptLabel}>OUTCOME</Text>
                 <Text style={styles.runSummary}>{run.summary}</Text>
 
                 <View style={styles.runMetaRow}>
@@ -167,7 +251,7 @@ export const HistoryScreen = ({
 
                 {run.steps.length > 0 ? (
                   <View style={styles.stepsBox}>
-                    <Text style={styles.stepsHeading}>Tool Execution Steps</Text>
+                    <Text style={styles.stepsHeading}>TOOL EXECUTION STEPS</Text>
                     {run.steps.map((step) => {
                       const chips = formatInputChips(step.validated_input);
                       const stepOk = step.outcome_status === 'ok';
@@ -225,9 +309,9 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    paddingHorizontal: 16,
-    paddingVertical: 12,
-    gap: 10,
+    paddingHorizontal: 14,
+    paddingVertical: 10,
+    gap: 8,
     backgroundColor: '#ffffff',
     borderBottomWidth: 1,
     borderBottomColor: '#e2e8f0',
@@ -235,53 +319,69 @@ const styles = StyleSheet.create({
   segment: {
     flex: 1,
     flexDirection: 'row',
-    backgroundColor: '#e2e8f0',
-    borderRadius: 10,
+    backgroundColor: '#f1f5f9',
+    borderRadius: 12,
     padding: 3,
   },
   segBtn: {
     flex: 1,
     paddingVertical: 7,
-    paddingHorizontal: 6,
-    borderRadius: 8,
+    paddingHorizontal: 4,
+    borderRadius: 9,
     alignItems: 'center',
   },
   segBtnActive: {
     backgroundColor: '#ffffff',
+    shadowColor: '#0f172a',
+    shadowOpacity: 0.06,
+    shadowRadius: 4,
+    shadowOffset: { width: 0, height: 1 },
+    elevation: 1,
   },
   segText: {
-    fontSize: 12,
+    fontSize: 11,
     fontWeight: '600',
-    color: '#475569',
+    color: '#64748b',
   },
   segTextActive: {
     color: '#0f172a',
-    fontWeight: '700',
+    fontWeight: '800',
   },
   refreshBtn: {
-    paddingHorizontal: 12,
-    paddingVertical: 8,
+    width: 36,
+    height: 36,
     borderRadius: 10,
     backgroundColor: '#f0fdfa',
     borderWidth: 1,
     borderColor: '#99f6e4',
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   scroll: {
     padding: 16,
-    paddingBottom: 32,
+    paddingBottom: 36,
     gap: 12,
   },
   emptyBox: {
     backgroundColor: '#ffffff',
-    borderRadius: 16,
-    padding: 24,
+    borderRadius: 20,
+    padding: 28,
     borderWidth: 1,
     borderColor: '#e2e8f0',
     alignItems: 'center',
   },
+  emptyIconWrap: {
+    width: 58,
+    height: 58,
+    borderRadius: 29,
+    backgroundColor: '#f0fdfa',
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginBottom: 12,
+  },
   emptyTitle: {
     fontSize: 16,
-    fontWeight: '700',
+    fontWeight: '800',
     color: '#0f172a',
     marginBottom: 6,
   },
@@ -291,14 +391,19 @@ const styles = StyleSheet.create({
     textAlign: 'center',
     lineHeight: 19,
   },
-  orderCard: {
+  card: {
     backgroundColor: '#ffffff',
-    borderRadius: 16,
+    borderRadius: 18,
     padding: 16,
     borderWidth: 1,
     borderColor: '#e2e8f0',
     overflow: 'hidden',
-    gap: 6,
+    shadowColor: '#0f172a',
+    shadowOpacity: 0.05,
+    shadowRadius: 8,
+    shadowOffset: { width: 0, height: 2 },
+    elevation: 2,
+    gap: 8,
   },
   orderHeader: {
     flexDirection: 'row',
@@ -306,44 +411,82 @@ const styles = StyleSheet.create({
     alignItems: 'flex-start',
     gap: 10,
   },
-  orderItem: {
+  orderTitleCol: {
     flex: 1,
+    gap: 3,
+  },
+  orderItem: {
     fontSize: 16,
     fontWeight: '800',
     color: '#0f172a',
   },
-  orderPrice: {
-    fontSize: 16,
-    fontWeight: '800',
-    color: '#0f766e',
+  restRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
   },
   orderRestaurant: {
+    flex: 1,
     fontSize: 13,
-    color: '#475569',
+    color: '#64748b',
     fontWeight: '600',
+  },
+  priceBadge: {
+    backgroundColor: '#f0fdfa',
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+    borderRadius: 10,
+    borderWidth: 1,
+    borderColor: '#99f6e4',
+  },
+  orderPrice: {
+    fontSize: 15,
+    fontWeight: '800',
+    color: '#0d9488',
+  },
+  propBadge: {
+    paddingHorizontal: 9,
+    paddingVertical: 4,
+    borderRadius: 8,
+  },
+  propBadgeText: {
+    fontSize: 10,
+    fontWeight: '800',
   },
   badgeRow: {
     flexDirection: 'row',
     flexWrap: 'wrap',
     alignItems: 'center',
     gap: 8,
-    marginVertical: 2,
   },
   statusPill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
     backgroundColor: '#dcfce7',
     paddingHorizontal: 8,
-    paddingVertical: 3,
-    borderRadius: 6,
+    paddingVertical: 4,
+    borderRadius: 7,
   },
   statusText: {
     color: '#166534',
-    fontSize: 11,
-    fontWeight: '700',
+    fontSize: 10,
+    fontWeight: '800',
   },
   qtyText: {
     fontSize: 12,
     color: '#475569',
-    flexShrink: 1,
+    fontWeight: '600',
+  },
+  metaStrip: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    gap: 6,
+    paddingTop: 6,
+    borderTopWidth: 1,
+    borderTopColor: '#f1f5f9',
   },
   metaLine: {
     fontSize: 11,
@@ -351,11 +494,16 @@ const styles = StyleSheet.create({
     fontFamily: 'monospace',
     flexShrink: 1,
   },
+  metaTime: {
+    fontSize: 11,
+    color: '#94a3b8',
+    fontWeight: '600',
+  },
   dirBtn: {
-    marginTop: 6,
+    marginTop: 4,
     backgroundColor: '#0284c7',
-    paddingVertical: 11,
-    borderRadius: 10,
+    paddingVertical: 12,
+    borderRadius: 12,
     flexDirection: 'row',
     gap: 6,
     alignItems: 'center',
@@ -366,22 +514,12 @@ const styles = StyleSheet.create({
     fontWeight: '700',
     fontSize: 14,
   },
-  runCard: {
-    backgroundColor: '#ffffff',
-    borderRadius: 16,
-    padding: 16,
-    borderWidth: 1,
-    borderColor: '#e2e8f0',
-    overflow: 'hidden',
-    gap: 6,
-  },
   runHeader: {
     flexDirection: 'row',
     flexWrap: 'wrap',
     justifyContent: 'space-between',
     alignItems: 'center',
     gap: 8,
-    marginBottom: 4,
   },
   runBadge: {
     flexDirection: 'row',
@@ -414,9 +552,8 @@ const styles = StyleSheet.create({
   },
   runPromptLabel: {
     fontSize: 10,
-    fontWeight: '700',
+    fontWeight: '800',
     color: '#64748b',
-    textTransform: 'uppercase',
     letterSpacing: 0.5,
     marginTop: 2,
   },
@@ -424,7 +561,7 @@ const styles = StyleSheet.create({
     fontSize: 14,
     fontWeight: '700',
     color: '#0f172a',
-    lineHeight: 19,
+    lineHeight: 20,
   },
   runSummary: {
     fontSize: 13,
@@ -456,20 +593,19 @@ const styles = StyleSheet.create({
     borderRadius: 12,
     padding: 12,
     gap: 10,
-    marginTop: 6,
+    marginTop: 4,
     borderWidth: 1,
     borderColor: '#e2e8f0',
   },
   stepsHeading: {
-    fontSize: 11,
+    fontSize: 10,
     fontWeight: '800',
     color: '#475569',
-    textTransform: 'uppercase',
-    letterSpacing: 0.4,
+    letterSpacing: 0.5,
   },
   stepRow: {
     borderLeftWidth: 2,
-    borderLeftColor: '#0f766e',
+    borderLeftColor: '#0d9488',
     paddingLeft: 10,
     gap: 5,
   },
@@ -528,6 +664,5 @@ const styles = StyleSheet.create({
     fontSize: 12,
     color: '#64748b',
     fontStyle: 'italic',
-    marginTop: 2,
   },
 });

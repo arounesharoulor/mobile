@@ -1,5 +1,6 @@
 import React from 'react';
 import { ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Ionicons } from '@expo/vector-icons';
 import { ProposalCard } from '../components/ProposalCard';
 
 export const ReviewScreen = ({
@@ -12,10 +13,12 @@ export const ReviewScreen = ({
 }) => {
   return (
     <ScrollView style={styles.screen} contentContainerStyle={styles.container}>
-      <Text style={styles.title}>Order Review</Text>
-      <Text style={styles.subtitle}>
-        Orders are saved only after you tap Confirm on the exact proposal below. Prices and availability are rechecked at confirmation.
-      </Text>
+      <View style={styles.headerBlock}>
+        <Text style={styles.title}>Order Review</Text>
+        <Text style={styles.subtitle}>
+          Orders are saved only after explicit confirmation. Live price and availability are rechecked on the server before saving.
+        </Text>
+      </View>
 
       {proposal ? (
         <View style={styles.cardWrap}>
@@ -28,18 +31,36 @@ export const ReviewScreen = ({
             onCancel={onCancel}
           />
           <View style={styles.detailsBox}>
-            <Text style={styles.detailsHeading}>Proposal Metadata</Text>
-            <Text style={styles.detailRow}>Proposal ID: {proposal.id}</Text>
-            <Text style={styles.detailRow}>Item ID: {proposal.item_id}</Text>
-            <Text style={styles.detailRow}>Fulfilment: {proposal.fulfilment}</Text>
-            <Text style={styles.detailRow}>Created: {proposal.created_at}</Text>
+            <View style={styles.detailsHeader}>
+              <Ionicons name="document-text-outline" size={15} color="#475569" />
+              <Text style={styles.detailsHeading}>Proposal Details</Text>
+            </View>
+            <View style={styles.detailRow}>
+              <Text style={styles.detailKey}>Proposal ID</Text>
+              <Text style={styles.detailVal} numberOfLines={1}>{proposal.id}</Text>
+            </View>
+            <View style={styles.detailRow}>
+              <Text style={styles.detailKey}>Item ID</Text>
+              <Text style={styles.detailVal}>{proposal.item_id}</Text>
+            </View>
+            <View style={styles.detailRow}>
+              <Text style={styles.detailKey}>Fulfilment</Text>
+              <Text style={styles.detailVal}>{proposal.fulfilment}</Text>
+            </View>
+            <View style={styles.detailRow}>
+              <Text style={styles.detailKey}>Created</Text>
+              <Text style={styles.detailVal} numberOfLines={1}>{proposal.created_at}</Text>
+            </View>
           </View>
         </View>
       ) : (
         <View style={styles.emptyBox}>
+          <View style={styles.emptyIconWrap}>
+            <Ionicons name="clipboard-outline" size={32} color="#0d9488" />
+          </View>
           <Text style={styles.emptyTitle}>No Pending Proposal</Text>
           <Text style={styles.emptyText}>
-            Ask the Assistant for a meal (e.g., "Cheapest vegetarian lunch under 200 rupees") to prepare a sandbox pickup proposal here.
+            Ask the Assistant for a meal (e.g., "Cheapest vegetarian lunch under 200 rupees") to prepare a sandbox pickup proposal for review.
           </Text>
         </View>
       )}
@@ -54,54 +75,86 @@ const styles = StyleSheet.create({
   },
   container: {
     padding: 16,
-    paddingBottom: 32,
+    paddingBottom: 36,
+  },
+  headerBlock: {
+    marginBottom: 16,
   },
   title: {
-    fontSize: 20,
+    fontSize: 22,
     fontWeight: '800',
     color: '#0f172a',
+    letterSpacing: -0.3,
     marginBottom: 4,
   },
   subtitle: {
     fontSize: 13,
     color: '#475569',
-    marginBottom: 16,
     lineHeight: 19,
   },
   cardWrap: {
-    gap: 12,
+    gap: 14,
   },
   detailsBox: {
     backgroundColor: '#ffffff',
-    borderRadius: 14,
-    padding: 14,
+    borderRadius: 16,
+    padding: 16,
     borderWidth: 1,
     borderColor: '#e2e8f0',
+    gap: 10,
+  },
+  detailsHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
     gap: 6,
+    paddingBottom: 8,
+    borderBottomWidth: 1,
+    borderBottomColor: '#f1f5f9',
   },
   detailsHeading: {
-    fontSize: 12,
+    fontSize: 13,
     fontWeight: '700',
     color: '#0f172a',
-    marginBottom: 2,
   },
   detailRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    gap: 12,
+  },
+  detailKey: {
     fontSize: 12,
-    color: '#475569',
+    color: '#64748b',
+    fontWeight: '600',
+  },
+  detailVal: {
+    flex: 1,
+    textAlign: 'right',
+    fontSize: 12,
+    color: '#0f172a',
     fontFamily: 'monospace',
-    flexShrink: 1,
+    fontWeight: '600',
   },
   emptyBox: {
     backgroundColor: '#ffffff',
-    borderRadius: 16,
-    padding: 24,
+    borderRadius: 20,
+    padding: 28,
     borderWidth: 1,
     borderColor: '#e2e8f0',
     alignItems: 'center',
   },
+  emptyIconWrap: {
+    width: 60,
+    height: 60,
+    borderRadius: 30,
+    backgroundColor: '#f0fdfa',
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginBottom: 12,
+  },
   emptyTitle: {
-    fontSize: 16,
-    fontWeight: '700',
+    fontSize: 17,
+    fontWeight: '800',
     color: '#0f172a',
     marginBottom: 6,
   },
@@ -109,6 +162,6 @@ const styles = StyleSheet.create({
     fontSize: 13,
     color: '#64748b',
     textAlign: 'center',
-    lineHeight: 19,
+    lineHeight: 20,
   },
 });

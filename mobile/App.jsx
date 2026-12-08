@@ -21,6 +21,7 @@ import {
   checkHealth,
   confirmProposal,
   fetchOrders,
+  fetchProposals,
   fetchRuns,
   sendAssistantTurn,
 } from './src/api';
@@ -37,6 +38,14 @@ const STORAGE_KEYS = {
   IDEMPOTENCY_KEY: 'po_idempotency_key',
   DIRECTIONS_PENDING: 'po_directions_pending',
   SESSION_ID: 'po_session_id',
+  CHAT_MESSAGES: 'po_chat_messages',
+};
+
+const WELCOME_MSG = {
+  id: 'welcome',
+  role: 'assistant',
+  text: 'Hi! Hold the mic or type a meal request (e.g., "Find me the cheapest vegetarian lunch for no more than 200 rupees. Prepare an order and then show me how to get there.").',
+  timestamp: new Date().toISOString(),
 };
 
 export default function App() {
@@ -47,14 +56,7 @@ export default function App() {
   const [backendStatus, setBackendStatus] = useState('unknown');
 
   const [sessionId, setSessionId] = useState('mobile_default');
-  const [messages, setMessages] = useState([
-    {
-      id: 'welcome',
-      role: 'assistant',
-      text: 'Hi! Hold the mic or type a meal request (e.g., "Find me the cheapest vegetarian lunch for no more than 200 rupees. Prepare an order and then show me how to get there.").',
-      timestamp: new Date().toISOString(),
-    },
-  ]);
+  const [messages, setMessages] = useState([WELCOME_MSG]);
 
   const [sending, setSending] = useState(false);
   const [proposal, setProposal] = useState(null);
@@ -66,6 +68,7 @@ export default function App() {
   const [statusBanner, setStatusBanner] = useState(null);
 
   const [orders, setOrders] = useState([]);
+  const [proposals, setProposals] = useState([]);
   const [runs, setRuns] = useState([]);
   const [loadingHistory, setLoadingHistory] = useState(false);
 
@@ -74,6 +77,27 @@ export default function App() {
   tabRef.current = tab;
 
   const TAB_ORDER = ['assistant', 'review', 'history'];
+
+  const refreshBackendData = useCallback(async (url) => {
+    setLoadingHistory(true);
+    try {
+      await checkHealth(url);
+      setBackendStatus('online');
+      const [ordList, propList, runList] = await Promise.all([
+        fetchOrders(url),
+        fetchProposals(url).catch(() => []),
+        fetchRuns(url),
+      ]);
+      setOrders(ordList);
+      setProposals(propList);
+      setRuns(runList);
+    } catch {
+      setBackendStatus('offline');
+    } finally {
+      setLoadingHistory(false);
+    }
+  }, []);
+
   const panResponder = useMemo(
     () =>
       PanResponder.create({
@@ -99,30 +123,16 @@ export default function App() {
     [backendUrl, refreshBackendData]
   );
 
-  const refreshBackendData = useCallback(async (url) => {
-    setLoadingHistory(true);
-    try {
-      await checkHealth(url);
-      setBackendStatus('online');
-      const [ordList, runList] = await Promise.all([fetchOrders(url), fetchRuns(url)]);
-      setOrders(ordList);
-      setRuns(runList);
-    } catch {
-      setBackendStatus('offline');
-    } finally {
-      setLoadingHistory(false);
-    }
-  }, []);
-
   useEffect(() => {
     (async () => {
       try {
-        const [savedUrl, savedProp, savedKey, savedDir, savedSid] = await Promise.all([
+        const [savedUrl, savedProp, savedKey, savedDir, savedSid, savedMsgs] = await Promise.all([
           AsyncStorage.getItem(STORAGE_KEYS.BACKEND_URL),
           AsyncStorage.getItem(STORAGE_KEYS.PENDING_PROPOSAL),
           AsyncStorage.getItem(STORAGE_KEYS.IDEMPOTENCY_KEY),
           AsyncStorage.getItem(STORAGE_KEYS.DIRECTIONS_PENDING),
           AsyncStorage.getItem(STORAGE_KEYS.SESSION_ID),
+          AsyncStorage.getItem(STORAGE_KEYS.CHAT_MESSAGES),
         ]);
         const activeUrl = savedUrl || DEFAULT_BACKEND_URL;
         setBackendUrl(activeUrl);
@@ -135,6 +145,12 @@ export default function App() {
         }
         if (savedDir === 'true') {
           setDirectionsPending(true);
+        }
+        if (savedMsgs) {
+          const parsed = JSON.parse(savedMsgs);
+          if (Array.isArray(parsed) && parsed.length > 0) {
+            setMessages(parsed);
+          }
         }
         if (savedSid) {
           setSessionId(savedSid);
@@ -149,6 +165,14 @@ export default function App() {
       }
     })();
   }, [refreshBackendData]);
+
+  // Persist chat messages across app restarts
+  useEffect(() => {
+    AsyncStorage.setItem(
+      STORAGE_KEYS.CHAT_MESSAGES,
+      JSON.stringify(messages.slice(-40))
+    ).catch(() => {});
+  }, [messages]);
 
   useEffect(() => {
     const sub = AppState.addEventListener('change', (nextState) => {
@@ -224,8 +248,7 @@ export default function App() {
         await handleOpenDirections(res.directions_action);
       }
 
-      const runList = await fetchRuns(backendUrl).catch(() => null);
-      if (runList) setRuns(runList);
+      refreshBackendData(backendUrl);
     } catch (err) {
       const msg =
         err instanceof Error
@@ -268,6 +291,7 @@ export default function App() {
             timestamp: new Date().toISOString(),
           },
         ]);
+        refreshBackendData(backendUrl);
         return;
       }
 
@@ -331,6 +355,7 @@ export default function App() {
       setDirectionsPending(false);
       setStaleMessage(null);
       await persistPendingProposal(null, undefined, false);
+      await refreshBackendData(backendUrl);
       setStatusBanner({
         kind: 'info',
         title: 'Proposal cancelled',
@@ -370,151 +395,172 @@ export default function App() {
           style={styles.flex}
           behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
         >
-        <View style={styles.header}>
-          <View>
-            <Text style={styles.headerTitle}>Pocket Operator</Text>
-            <Text style={styles.headerSub}>Sandbox Pickup Assistant (INR)</Text>
+          <View style={styles.header}>
+            <View style={styles.brandRow}>
+              <View style={styles.brandIcon}>
+                <Ionicons name="restaurant" size={18} color="#ffffff" />
+              </View>
+              <View>
+                <Text style={styles.headerTitle}>Pocket Operator</Text>
+                <Text style={styles.headerSub}>Voice Food Assistant · INR</Text>
+              </View>
+            </View>
+            <TouchableOpacity
+              style={[
+                styles.connPill,
+                backendStatus === 'online'
+                  ? styles.connOnline
+                  : backendStatus === 'offline'
+                  ? styles.connOffline
+                  : styles.connUnknown,
+              ]}
+              onPress={() => {
+                setUrlDraft(backendUrl);
+                setSettingsOpen(true);
+              }}
+            >
+              <View
+                style={[
+                  styles.connDot,
+                  backendStatus === 'online'
+                    ? styles.dotOnline
+                    : backendStatus === 'offline'
+                    ? styles.dotOffline
+                    : styles.dotUnknown,
+                ]}
+              />
+              <Text style={styles.connText}>
+                {backendStatus === 'online'
+                  ? 'Online'
+                  : backendStatus === 'offline'
+                  ? 'Offline · IP'
+                  : 'Checking'}
+              </Text>
+            </TouchableOpacity>
           </View>
-          <TouchableOpacity
-            style={[
-              styles.connPill,
-              backendStatus === 'online'
-                ? styles.connOnline
-                : backendStatus === 'offline'
-                ? styles.connOffline
-                : styles.connUnknown,
-            ]}
-            onPress={() => {
-              setUrlDraft(backendUrl);
-              setSettingsOpen(true);
-            }}
-          >
-            <Text style={styles.connText}>
-              {backendStatus === 'online'
-                ? 'API Online'
-                : backendStatus === 'offline'
-                ? 'API Offline · Set IP'
-                : 'Checking...'}
-            </Text>
-          </TouchableOpacity>
-        </View>
 
-        <View style={styles.tabBar}>
-          <TouchableOpacity
-            style={[styles.tabBtn, tab === 'assistant' && styles.tabBtnActive]}
-            onPress={() => setTab('assistant')}
-          >
-            <Ionicons
-              name={tab === 'assistant' ? 'chatbubble-ellipses' : 'chatbubble-ellipses-outline'}
-              size={16}
-              color={tab === 'assistant' ? '#0f766e' : '#64748b'}
-            />
-            <Text style={[styles.tabText, tab === 'assistant' && styles.tabTextActive]}>
-              Assistant
-            </Text>
-          </TouchableOpacity>
-
-          <TouchableOpacity
-            style={[styles.tabBtn, tab === 'review' && styles.tabBtnActive]}
-            onPress={() => setTab('review')}
-          >
-            <Ionicons
-              name={tab === 'review' ? 'clipboard' : 'clipboard-outline'}
-              size={16}
-              color={tab === 'review' ? '#0f766e' : '#64748b'}
-            />
-            <Text style={[styles.tabText, tab === 'review' && styles.tabTextActive]}>
-              Review{proposal?.status === 'pending' ? ' (1)' : ''}
-            </Text>
-          </TouchableOpacity>
-
-          <TouchableOpacity
-            style={[styles.tabBtn, tab === 'history' && styles.tabBtnActive]}
-            onPress={() => {
-              setTab('history');
-              refreshBackendData(backendUrl);
-            }}
-          >
-            <Ionicons
-              name={tab === 'history' ? 'receipt' : 'receipt-outline'}
-              size={16}
-              color={tab === 'history' ? '#0f766e' : '#64748b'}
-            />
-            <Text style={[styles.tabText, tab === 'history' && styles.tabTextActive]}>
-              History ({orders.length})
-            </Text>
-          </TouchableOpacity>
-        </View>
-
-        <View style={styles.flex} {...panResponder.panHandlers}>
-          {tab === 'assistant' && (
-            <AssistantScreen
-              backendUrl={backendUrl}
-              messages={messages}
-              sending={sending}
-              proposal={proposal}
-              confirming={confirming}
-              cancelling={cancelling}
-              staleMessage={staleMessage}
-              statusBanner={statusBanner}
-              onSendMessage={handleSendMessage}
-              onConfirmProposal={handleConfirmProposal}
-              onCancelProposal={handleCancelProposal}
-            />
-          )}
-
-          {tab === 'review' && (
-            <ReviewScreen
-              proposal={proposal}
-              confirming={confirming}
-              cancelling={cancelling}
-              staleMessage={staleMessage}
-              onConfirm={handleConfirmProposal}
-              onCancel={handleCancelProposal}
-            />
-          )}
-
-          {tab === 'history' && (
-            <HistoryScreen
-              orders={orders}
-              runs={runs}
-              loading={loadingHistory}
-              onRefresh={() => refreshBackendData(backendUrl)}
-              onOpenDirections={(action) => handleOpenDirections(action)}
-            />
-          )}
-        </View>
-      </KeyboardAvoidingView>
-
-      <Modal visible={settingsOpen} transparent animationType="fade">
-        <View style={styles.modalBackdrop}>
-          <View style={styles.modalCard}>
-            <Text style={styles.modalTitle}>Backend API URL</Text>
-            <Text style={styles.modalHint}>
-              Use http://10.0.2.2:8000 for Android Emulator, or your PC LAN IP (e.g. http://192.168.1.50:8000) for Expo Go on a physical phone.
-            </Text>
-            <TextInput
-              style={styles.modalInput}
-              value={urlDraft}
-              onChangeText={setUrlDraft}
-              autoCapitalize="none"
-              autoCorrect={false}
-              placeholder="http://10.0.2.2:8000"
-            />
-            <View style={styles.modalActions}>
+          <View style={styles.tabBarWrap}>
+            <View style={styles.tabBar}>
               <TouchableOpacity
-                style={styles.modalCancel}
-                onPress={() => setSettingsOpen(false)}
+                style={[styles.tabBtn, tab === 'assistant' && styles.tabBtnActive]}
+                onPress={() => setTab('assistant')}
               >
-                <Text style={styles.modalCancelText}>Cancel</Text>
+                <Ionicons
+                  name={tab === 'assistant' ? 'chatbubble-ellipses' : 'chatbubble-ellipses-outline'}
+                  size={16}
+                  color={tab === 'assistant' ? '#0d9488' : '#64748b'}
+                />
+                <Text style={[styles.tabText, tab === 'assistant' && styles.tabTextActive]}>
+                  Assistant
+                </Text>
               </TouchableOpacity>
-              <TouchableOpacity style={styles.modalSave} onPress={handleSaveBackendUrl}>
-                <Text style={styles.modalSaveText}>Save & Test</Text>
+
+              <TouchableOpacity
+                style={[styles.tabBtn, tab === 'review' && styles.tabBtnActive]}
+                onPress={() => setTab('review')}
+              >
+                <Ionicons
+                  name={tab === 'review' ? 'clipboard' : 'clipboard-outline'}
+                  size={16}
+                  color={tab === 'review' ? '#0d9488' : '#64748b'}
+                />
+                <Text style={[styles.tabText, tab === 'review' && styles.tabTextActive]}>
+                  Review
+                </Text>
+                {proposal?.status === 'pending' ? (
+                  <View style={styles.pendingDot} />
+                ) : null}
+              </TouchableOpacity>
+
+              <TouchableOpacity
+                style={[styles.tabBtn, tab === 'history' && styles.tabBtnActive]}
+                onPress={() => {
+                  setTab('history');
+                  refreshBackendData(backendUrl);
+                }}
+              >
+                <Ionicons
+                  name={tab === 'history' ? 'receipt' : 'receipt-outline'}
+                  size={16}
+                  color={tab === 'history' ? '#0d9488' : '#64748b'}
+                />
+                <Text style={[styles.tabText, tab === 'history' && styles.tabTextActive]}>
+                  History ({orders.length})
+                </Text>
               </TouchableOpacity>
             </View>
           </View>
-        </View>
-      </Modal>
+
+          <View style={styles.flex} {...panResponder.panHandlers}>
+            {tab === 'assistant' && (
+              <AssistantScreen
+                backendUrl={backendUrl}
+                messages={messages}
+                sending={sending}
+                proposal={proposal}
+                confirming={confirming}
+                cancelling={cancelling}
+                staleMessage={staleMessage}
+                statusBanner={statusBanner}
+                onSendMessage={handleSendMessage}
+                onConfirmProposal={handleConfirmProposal}
+                onCancelProposal={handleCancelProposal}
+              />
+            )}
+
+            {tab === 'review' && (
+              <ReviewScreen
+                proposal={proposal}
+                confirming={confirming}
+                cancelling={cancelling}
+                staleMessage={staleMessage}
+                onConfirm={handleConfirmProposal}
+                onCancel={handleCancelProposal}
+              />
+            )}
+
+            {tab === 'history' && (
+              <HistoryScreen
+                orders={orders}
+                proposals={proposals}
+                runs={runs}
+                loading={loadingHistory}
+                onRefresh={() => refreshBackendData(backendUrl)}
+                onOpenDirections={(action) => handleOpenDirections(action)}
+              />
+            )}
+          </View>
+        </KeyboardAvoidingView>
+
+        <Modal visible={settingsOpen} transparent animationType="fade">
+          <View style={styles.modalBackdrop}>
+            <View style={styles.modalCard}>
+              <Text style={styles.modalTitle}>Backend API URL</Text>
+              <Text style={styles.modalHint}>
+                Use https://mobile-pxu6.onrender.com for the live server, or your PC LAN IP for local testing.
+              </Text>
+              <TextInput
+                style={styles.modalInput}
+                value={urlDraft}
+                onChangeText={setUrlDraft}
+                autoCapitalize="none"
+                autoCorrect={false}
+                placeholder="https://mobile-pxu6.onrender.com"
+              />
+              <View style={styles.modalActions}>
+                <TouchableOpacity
+                  style={styles.modalCancel}
+                  onPress={() => setSettingsOpen(false)}
+                >
+                  <Text style={styles.modalCancelText}>Cancel</Text>
+                </TouchableOpacity>
+                <TouchableOpacity style={styles.modalSave} onPress={handleSaveBackendUrl}>
+                  <Text style={styles.modalSaveText}>Save & Test</Text>
+                </TouchableOpacity>
+              </View>
+            </View>
+          </View>
+        </Modal>
       </SafeAreaView>
     </SafeAreaProvider>
   );
@@ -523,7 +569,7 @@ export default function App() {
 const styles = StyleSheet.create({
   safeArea: {
     flex: 1,
-    backgroundColor: '#f8fafc',
+    backgroundColor: '#ffffff',
   },
   flex: {
     flex: 1,
@@ -535,14 +581,26 @@ const styles = StyleSheet.create({
     paddingHorizontal: 16,
     paddingVertical: 12,
     backgroundColor: '#ffffff',
-    borderBottomWidth: 1,
-    borderBottomColor: '#e2e8f0',
     gap: 10,
   },
+  brandRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+  },
+  brandIcon: {
+    width: 36,
+    height: 36,
+    borderRadius: 11,
+    backgroundColor: '#0d9488',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
   headerTitle: {
-    fontSize: 18,
+    fontSize: 17,
     fontWeight: '800',
     color: '#0f172a',
+    letterSpacing: -0.2,
   },
   headerSub: {
     fontSize: 11,
@@ -550,86 +608,122 @@ const styles = StyleSheet.create({
     fontWeight: '600',
   },
   connPill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
     paddingHorizontal: 10,
     paddingVertical: 6,
-    borderRadius: 14,
+    borderRadius: 20,
     borderWidth: 1,
   },
   connOnline: {
     backgroundColor: '#ecfdf5',
-    borderColor: '#6ee7b7',
+    borderColor: '#a7f3d0',
   },
   connOffline: {
     backgroundColor: '#fef2f2',
-    borderColor: '#fca5a5',
+    borderColor: '#fecaca',
   },
   connUnknown: {
     backgroundColor: '#f1f5f9',
     borderColor: '#cbd5e1',
+  },
+  connDot: {
+    width: 7,
+    height: 7,
+    borderRadius: 4,
+  },
+  dotOnline: {
+    backgroundColor: '#10b981',
+  },
+  dotOffline: {
+    backgroundColor: '#ef4444',
+  },
+  dotUnknown: {
+    backgroundColor: '#94a3b8',
   },
   connText: {
     fontSize: 11,
     fontWeight: '700',
     color: '#0f172a',
   },
-  tabBar: {
-    flexDirection: 'row',
+  tabBarWrap: {
     backgroundColor: '#ffffff',
+    paddingHorizontal: 14,
+    paddingBottom: 10,
     borderBottomWidth: 1,
     borderBottomColor: '#e2e8f0',
   },
+  tabBar: {
+    flexDirection: 'row',
+    backgroundColor: '#f1f5f9',
+    borderRadius: 14,
+    padding: 4,
+    gap: 4,
+  },
   tabBtn: {
     flex: 1,
-    paddingVertical: 11,
+    paddingVertical: 9,
+    borderRadius: 10,
     flexDirection: 'row',
     gap: 5,
     alignItems: 'center',
     justifyContent: 'center',
-    borderBottomWidth: 2,
-    borderBottomColor: 'transparent',
   },
   tabBtnActive: {
-    borderBottomColor: '#0f766e',
+    backgroundColor: '#ffffff',
+    shadowColor: '#0f172a',
+    shadowOpacity: 0.06,
+    shadowRadius: 4,
+    shadowOffset: { width: 0, height: 1 },
+    elevation: 1,
   },
   tabText: {
-    fontSize: 13,
+    fontSize: 12,
     fontWeight: '600',
     color: '#64748b',
   },
   tabTextActive: {
-    color: '#0f766e',
+    color: '#0f172a',
     fontWeight: '800',
+  },
+  pendingDot: {
+    width: 7,
+    height: 7,
+    borderRadius: 4,
+    backgroundColor: '#0d9488',
   },
   modalBackdrop: {
     flex: 1,
-    backgroundColor: 'rgba(15,23,42,0.45)',
+    backgroundColor: 'rgba(15,23,42,0.5)',
     justifyContent: 'center',
     padding: 20,
   },
   modalCard: {
     backgroundColor: '#ffffff',
-    borderRadius: 14,
-    padding: 18,
+    borderRadius: 18,
+    padding: 20,
     gap: 10,
   },
   modalTitle: {
-    fontSize: 17,
+    fontSize: 18,
     fontWeight: '800',
     color: '#0f172a',
   },
   modalHint: {
     fontSize: 12,
     color: '#475569',
-    lineHeight: 17,
+    lineHeight: 18,
   },
   modalInput: {
     borderWidth: 1,
     borderColor: '#cbd5e1',
-    borderRadius: 10,
+    borderRadius: 12,
     paddingHorizontal: 12,
     paddingVertical: 10,
     fontSize: 14,
     color: '#0f172a',
+    backgroundColor: '#f8fafc',
   },
   modalActions: {
     flexDirection: 'row',
@@ -646,10 +740,10 @@ const styles = StyleSheet.create({
     fontWeight: '600',
   },
   modalSave: {
-    backgroundColor: '#0f766e',
+    backgroundColor: '#0d9488',
     paddingHorizontal: 16,
     paddingVertical: 10,
-    borderRadius: 8,
+    borderRadius: 10,
   },
   modalSaveText: {
     color: '#ffffff',

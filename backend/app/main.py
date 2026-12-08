@@ -184,8 +184,44 @@ def create_app(custom_settings: Settings | None = None) -> FastAPI:
         finally:
             conn.close()
 
+    @app.get("/api/proposals", response_model=list[ProposalOut])
+    def list_proposals(limit: int = 50) -> list[ProposalOut]:
+        conn = get_connection(settings.db_path)
+        try:
+            rows = conn.execute(
+                "SELECT * FROM proposals ORDER BY created_at DESC, rowid DESC LIMIT ?",
+                (max(1, min(limit, 100)),),
+            ).fetchall()
+            return [
+                ProposalOut(
+                    id=r["id"],
+                    session_id=r["session_id"],
+                    run_id=r["run_id"],
+                    item_id=r["item_id"],
+                    restaurant_id=r["restaurant_id"],
+                    item_name=r["item_name"],
+                    restaurant_name=r["restaurant_name"],
+                    vegetarian=bool(r["vegetarian"]),
+                    quoted_price=int(r["quoted_price"]),
+                    quantity=int(r["quantity"]),
+                    max_budget=r["max_budget"],
+                    requested_vegetarian=(
+                        None
+                        if r["requested_vegetarian"] is None
+                        else bool(r["requested_vegetarian"])
+                    ),
+                    status=r["status"],
+                    fulfilment=r["fulfilment"],
+                    created_at=r["created_at"],
+                    updated_at=r["updated_at"],
+                )
+                for r in rows
+            ]
+        finally:
+            conn.close()
+
     @app.get("/api/runs", response_model=list[AgentRunOut])
-    def list_runs(limit: int = 20) -> list[AgentRunOut]:
+    def list_runs(limit: int = 50) -> list[AgentRunOut]:
         conn = get_connection(settings.db_path)
         try:
             run_rows = conn.execute(

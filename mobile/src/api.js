@@ -17,7 +17,7 @@ async function fetchWithTimeout(url, options = {}, timeoutMs = 15000) {
 }
 
 export async function checkHealth(baseUrl) {
-  const resp = await fetchWithTimeout(`${baseUrl}/api/health`, {}, 20000);
+  const resp = await fetchWithTimeout(`${baseUrl}/api/health`, {}, 45000);
   if (!resp.ok) {
     throw new ApiError('Backend health check failed', resp.status);
   }
@@ -145,8 +145,16 @@ export async function fetchOrders(baseUrl) {
   return resp.json();
 }
 
+export async function fetchProposals(baseUrl) {
+  const resp = await fetchWithTimeout(`${baseUrl}/api/proposals?limit=50`, {}, 15000);
+  if (!resp.ok) {
+    throw new ApiError('Failed to load proposals.', resp.status);
+  }
+  return resp.json();
+}
+
 export async function fetchRuns(baseUrl) {
-  const resp = await fetchWithTimeout(`${baseUrl}/api/runs?limit=20`, {}, 10000);
+  const resp = await fetchWithTimeout(`${baseUrl}/api/runs?limit=50`, {}, 15000);
   if (!resp.ok) {
     throw new ApiError('Failed to load activity traces.', resp.status);
   }
