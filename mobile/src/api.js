@@ -17,7 +17,7 @@ async function fetchWithTimeout(url, options = {}, timeoutMs = 15000) {
 }
 
 export async function checkHealth(baseUrl) {
-  const resp = await fetchWithTimeout(`${baseUrl}/api/health`, {}, 5000);
+  const resp = await fetchWithTimeout(`${baseUrl}/api/health`, {}, 20000);
   if (!resp.ok) {
     throw new ApiError('Backend health check failed', resp.status);
   }

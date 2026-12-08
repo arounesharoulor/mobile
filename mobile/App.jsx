@@ -29,8 +29,7 @@ import { HistoryScreen } from './src/screens/HistoryScreen';
 import { ReviewScreen } from './src/screens/ReviewScreen';
 import { openRestaurantDirections } from './src/utils/maps';
 
-const DEFAULT_BACKEND_URL =
-  Platform.OS === 'android' ? 'http://10.0.2.2:8000' : 'http://localhost:8000';
+const DEFAULT_BACKEND_URL = 'https://mobile-pxu6.onrender.com';
 
 const STORAGE_KEYS = {
   BACKEND_URL: 'po_backend_url',
