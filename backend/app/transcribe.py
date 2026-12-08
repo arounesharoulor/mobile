@@ -64,6 +64,17 @@ def transcribe_audio_bytes(
             return transcript, "gemini"
         except TranscriptionError:
             raise
+        except httpx.HTTPStatusError as exc:
+            status = exc.response.status_code
+            err_detail = ""
+            try:
+                err_detail = exc.response.json().get("error", {}).get("message", "")[:120]
+            except Exception:
+                err_detail = ""
+            raise TranscriptionError(
+                f"Voice transcription failed (HTTP {status}: {err_detail or 'upstream error'}). Use text input or retry.",
+                502,
+            )
         except Exception as exc:
             raise TranscriptionError(f"Voice transcription failed ({type(exc).__name__}). Use text input or retry.", 502)
 
@@ -82,6 +93,17 @@ def transcribe_audio_bytes(
             return transcript, "whisper-1"
         except TranscriptionError:
             raise
+        except httpx.HTTPStatusError as exc:
+            status = exc.response.status_code
+            err_detail = ""
+            try:
+                err_detail = exc.response.json().get("error", {}).get("message", "")[:120]
+            except Exception:
+                err_detail = ""
+            raise TranscriptionError(
+                f"Voice transcription failed (HTTP {status}: {err_detail or 'upstream error'}). Use text input or retry.",
+                502,
+            )
         except Exception as exc:
             raise TranscriptionError(f"Voice transcription failed ({type(exc).__name__}). Use text input or retry.", 502)
 
