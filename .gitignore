@@ -1,0 +1,14 @@
+# Secrets & local env
+backend/.env
+.env
+
+# Python / SQLite
+backend/.venv/
+backend/data/*.db*
+**/__pycache__/
+.pytest_cache/
+
+# Mobile / Expo
+mobile/node_modules/
+mobile/.expo/
+mobile/dist/
