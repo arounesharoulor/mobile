@@ -3,7 +3,10 @@ import { Linking, Platform } from 'react-native';
 /**
  * Launch an installed Maps app at the restaurant's demo coordinates using supported
  * Android intents (`geo:`) with a safe HTTPS Google Maps browser fallback.
- * Never requires current-location permission.
+ *
+ * Note: On Android 11+ (API 30+), `Linking.canOpenURL` returns false in standalone APKs
+ * unless `<queries>` is declared for each scheme, whereas `Linking.openURL` invokes
+ * `startActivity(ACTION_VIEW)` directly and throws if no handler is installed.
  */
 export async function openRestaurantDirections(action) {
   const { latitude, longitude, restaurant_name } = action;
@@ -16,29 +19,23 @@ export async function openRestaurantDirections(action) {
   const httpsFallback = `https://www.google.com/maps/search/?api=1&query=${latitude},${longitude}`;
 
   try {
-    const canGeo = await Linking.canOpenURL(geoUrl);
-    if (canGeo) {
-      await Linking.openURL(geoUrl);
-      return {
-        outcome: 'Maps opened',
-        detail: `Opened Maps app for ${restaurant_name} (${latitude}, ${longitude}).`,
-      };
-    }
+    await Linking.openURL(geoUrl);
+    return {
+      outcome: 'Maps opened',
+      detail: `Opened Maps app for ${restaurant_name} (${latitude}, ${longitude}).`,
+    };
   } catch {
-    // Fall through to HTTPS fallback
+    // No native geo: handler available; try HTTPS browser fallback
   }
 
   try {
-    const canHttps = await Linking.canOpenURL(httpsFallback);
-    if (canHttps) {
-      await Linking.openURL(httpsFallback);
-      return {
-        outcome: 'Browser fallback opened',
-        detail: `No native Maps handler available; opened browser Maps fallback for ${restaurant_name}.`,
-      };
-    }
+    await Linking.openURL(httpsFallback);
+    return {
+      outcome: 'Browser fallback opened',
+      detail: `No native Maps handler available; opened browser Maps fallback for ${restaurant_name}.`,
+    };
   } catch {
-    // Fall through to error
+    // Neither Maps nor browser could handle the intent
   }
 
   return {
